@@ -24,3 +24,8 @@ bench/results/
 # --- OS junk ---
 Thumbs.db
 .DS_Store
+
+# Claude Stuff
+HANDOVER.MD
+CLAUDE.local.md
+.claude
