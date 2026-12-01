@@ -1,35 +1,48 @@
+# Maitre gateway configuration.
+# Rule: non-secret values get a dev default; secrets get NO default, so a missing
+# secret stops startup instead of silently using a value that sits in a public repo.
+# Env vars override this file. SPRING_* / SERVER_* names map automatically
+# (spring.data.redis.port <- SPRING_DATA_REDIS_PORT); our own names need a ${...} placeholder.
+
 server:
-  port: ${SERVER_PORT:8080}
+  port: 8080            # override with env SERVER_PORT
 
 spring:
-  application:
-    name: maitre
   threads:
     virtual:
-      enabled: true
+      enabled: true     # Tomcat serves every request on a virtual thread (HANDOVER §4)
+
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5433/maitre_dev?TimeZone=UTC}
+    # Built from the SAME variable names compose.dev.yaml uses: one name per value.
+    url: jdbc:postgresql://${POSTGRES_HOST:127.0.0.1}:${POSTGRES_HOST_PORT:5433}/${POSTGRES_DB:maitre_dev}?TimeZone=UTC
     username: ${POSTGRES_USER:maitre}
-    password: ${POSTGRES_PASSWORD:maitre_dev_password}
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
+    password: ${POSTGRES_PASSWORD}      # secret: no default, fail fast
+    hikari:
+      minimum-idle: 2                   # connections kept open while idle
+      maximum-pool-size: 10             # hard cap on DB connections from this instance
+      connection-timeout: 5000          # ms to wait for a free connection before failing
+
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
-      port: ${SPRING_DATA_REDIS_PORT:6380}
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_HOST_PORT:6380}
 
+  jpa:
+    open-in-view: false
 management:
   endpoints:
     web:
       exposure:
         include: health
+  endpoint:
+    health:
+      show-details: always              # dev only: shows db + redis status. Tighten in M8.
 
 maitre:
   llama-cpp:
-    base-url: ${MAITRE_LLAMA_CPP_BASE_URL:http://127.0.0.1:8080}
-    slots: ${MAITRE_LLAMA_CPP_SLOTS:4}
+    base-url: ${MAITRE_LLAMA_CPP_BASE_URL:http://127.0.0.1:8081}
+    slots: ${MAITRE_LLAMA_CPP_SLOTS:4}  # must match llama-server's -np
+    connect-timeout: 5s                 # TCP connect; localhost normally takes milliseconds
+    first-token-timeout: 30s            # streaming: wait for llama-server to start answering
+    stream-idle-timeout: 15s            # streaming: max silence between lines once tokens flow
+    completion-timeout: 180s            # non-streaming: whole answer (~4000 tokens / 28 tok/s ≈ 143 s)
