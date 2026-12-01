@@ -1,0 +1,15 @@
+# Store every text file with LF line endings, whatever OS edited it.
+# WHY: config and scripts run inside Linux containers and CI; CRLF breaks them.
+* text=auto eol=lf
+
+# Windows batch files are the exception: cmd.exe misreads them with LF.
+# (mvnw.cmd, the Maven wrapper for Windows, is one of these.)
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files: never convert, never diff.
+*.png  binary
+*.gif  binary
+*.jpg  binary
+*.jar  binary
+*.gguf binary

@@ -1,0 +1,26 @@
+# --- Build output ---
+target/
+*.class
+*.log
+
+# --- IDE files (each developer's own settings) ---
+.idea/
+*.iml
+.vscode/
+
+# --- Secrets: real credentials live in .env at the repo root, never in git ---
+# A pattern with no slash matches in EVERY folder, so this also covers gateway/.env.
+.env
+
+# --- Python (bench/ now, predictor/ in v0.2) ---
+.venv/
+__pycache__/
+
+# --- Data and models: too big, and WildChat rows must never be committed ---
+data/
+bench/results/
+*.gguf
+
+# --- OS junk ---
+Thumbs.db
+.DS_Store
