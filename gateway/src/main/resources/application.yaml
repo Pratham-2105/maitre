@@ -5,7 +5,8 @@
 # (spring.data.redis.port <- SPRING_DATA_REDIS_PORT); our own names need a ${...} placeholder.
 
 server:
-  port: 8080            # override with env SERVER_PORT
+  port: 8080
+  address: ${SERVER_ADDRESS:127.0.0.1}   # dev: reachable from this laptop only; Compose sets 0.0.0.0 in M8
 
 spring:
   threads:
