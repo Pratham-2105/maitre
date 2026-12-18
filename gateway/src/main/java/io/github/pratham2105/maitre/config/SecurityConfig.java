@@ -3,6 +3,8 @@ package io.github.pratham2105.maitre.config;
 import io.github.pratham2105.maitre.auth.AdminTokenFilter;
 import io.github.pratham2105.maitre.auth.ApiKeyAuthFilter;
 import io.github.pratham2105.maitre.auth.ApiKeyService;
+import io.github.pratham2105.maitre.ratelimit.RateLimitFilter;
+import io.github.pratham2105.maitre.ratelimit.RateLimiter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -15,13 +17,14 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ApiKeyService apiKeyService,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ApiKeyService apiKeyService, RateLimiter rateLimiter,
                                             @Value("${MAITRE_ADMIN_TOKEN}") String adminToken) throws Exception {
         // Created here, not as @Components: Boot would also register filter beans globally and run them twice.
         ApiKeyAuthFilter apiKeyFilter = new ApiKeyAuthFilter(apiKeyService);
@@ -45,11 +48,13 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, e) ->
                                 writeError(response, 403, "Forbidden", "This credential cannot access this endpoint")))
                 .addFilterBefore(adminFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(apiKeyFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(apiKeyFilter, UsernamePasswordAuthenticationFilter.class)
+                // After authorization, so 401s and 403s never cost a rate-limit token.
+                .addFilterAfter(new RateLimitFilter(rateLimiter), AuthorizationFilter.class);
         return http.build();
     }
 
-    private static void writeError(HttpServletResponse response, int status, String error, String message)
+    public static void writeError(HttpServletResponse response, int status, String error, String message)
             throws IOException {
         response.setStatus(status);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

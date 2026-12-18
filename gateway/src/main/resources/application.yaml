@@ -27,6 +27,7 @@ spring:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_HOST_PORT:6380}
+      timeout: 500ms
 
   jpa:
     open-in-view: false
@@ -47,3 +48,8 @@ maitre:
     first-token-timeout: 30s            # streaming: wait for llama-server to start answering
     stream-idle-timeout: 15s            # streaming: max silence between lines once tokens flow
     completion-timeout: 180s            # non-streaming: whole answer (~4000 tokens / 28 tok/s ≈ 143 s)
+
+  rate-limit:
+    enabled: true
+    capacity: 10             # burst size per API key
+    refill-per-second: 0.5   # sustained 30 requests/minute
