@@ -1,6 +1,8 @@
 package io.github.pratham2105.maitre.proxy;
 
+import io.github.pratham2105.maitre.scheduler.SchedulerRejectedException;
 import java.time.Instant;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -29,6 +31,14 @@ public class GatewayErrorHandler {
                         status.getReasonPhrase(),
                         ex.getMessage()
                 ));
+    }
+
+    @ExceptionHandler(SchedulerRejectedException.class)
+    public ResponseEntity<ErrorResponse> handleSchedulerRejected(SchedulerRejectedException ex) {
+        HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(SchedulerRejectedException.RETRY_AFTER_SECONDS))
+                .body(new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(), ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

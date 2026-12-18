@@ -53,3 +53,7 @@ maitre:
     enabled: true
     capacity: 10             # burst size per API key
     refill-per-second: 0.5   # sustained 30 requests/minute
+
+  scheduler:
+    max-queue: 64            # waiting requests beyond this get 503 immediately
+    max-wait: 120s           # longest a request waits for a slot before 503

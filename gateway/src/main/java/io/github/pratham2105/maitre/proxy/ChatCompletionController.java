@@ -2,12 +2,12 @@ package io.github.pratham2105.maitre.proxy;
 
 import io.github.pratham2105.maitre.proxy.LlamaCppClient.StreamCancellationToken;
 import io.github.pratham2105.maitre.proxy.LlamaCppClient.UpstreamStream;
+import io.github.pratham2105.maitre.scheduler.SlotScheduler;
+import io.github.pratham2105.maitre.scheduler.SlotScheduler.Permit;
 import jakarta.validation.Valid;
-
 import java.io.IOException;
 import java.time.Instant;
 import java.util.concurrent.ThreadFactory;
-
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,9 +26,11 @@ public class ChatCompletionController {
     private static final ThreadFactory STREAM_THREADS = Thread.ofVirtual().name("maitre-stream-", 0).factory();
 
     private final LlamaCppClient llamaCppClient;
+    private final SlotScheduler scheduler;
 
-    public ChatCompletionController(LlamaCppClient llamaCppClient) {
+    public ChatCompletionController(LlamaCppClient llamaCppClient, SlotScheduler scheduler) {
         this.llamaCppClient = llamaCppClient;
+        this.scheduler = scheduler;
     }
 
     // One endpoint, two response shapes. Spring picks the response writer from the DECLARED
@@ -40,7 +42,10 @@ public class ChatCompletionController {
     }
 
     private ResponseEntity<ResponseBodyEmitter> completeOnce(ChatCompletionRequest request) throws IOException {
-        ChatCompletionResponse response = llamaCppClient.complete(request);
+        ChatCompletionResponse response;
+        try (Permit permit = scheduler.acquire()) {
+            response = llamaCppClient.complete(request);
+        }
         ResponseBodyEmitter emitter = new ResponseBodyEmitter();
         emitter.send(response, MediaType.APPLICATION_JSON);
         emitter.complete();
@@ -48,21 +53,29 @@ public class ChatCompletionController {
     }
 
     private ResponseEntity<ResponseBodyEmitter> stream(ChatCompletionRequest request) {
-        // Opened before the response starts, so "llama.cpp is down" is still a normal 502.
-        UpstreamStream upstream = llamaCppClient.openStream(request);
+        Permit permit = scheduler.acquire();
+        try {
+            // Opened before the response starts, so "llama.cpp is down" is still a normal 502.
+            UpstreamStream upstream = llamaCppClient.openStream(request);
 
-        SseEmitter emitter = new SseEmitter(NO_EMITTER_TIMEOUT);
-        StreamCancellationToken token = new StreamCancellationToken();
-        emitter.onCompletion(token::cancel);
-        emitter.onTimeout(token::cancel);
-        emitter.onError(ex -> token.cancel());
+            SseEmitter emitter = new SseEmitter(NO_EMITTER_TIMEOUT);
+            StreamCancellationToken token = new StreamCancellationToken();
+            emitter.onCompletion(token::cancel);
+            emitter.onTimeout(token::cancel);
+            emitter.onError(ex -> token.cancel());
 
-        STREAM_THREADS.newThread(() -> relay(upstream, emitter, token)).start();
-        return ResponseEntity.ok().body(emitter);
+            STREAM_THREADS.newThread(() -> relay(upstream, emitter, token, permit)).start();
+            return ResponseEntity.ok().body(emitter);
+        } catch (RuntimeException ex) {
+            permit.close(); // the relay thread never started, so nothing else would free the slot
+            throw ex;
+        }
     }
 
-    private void relay(UpstreamStream upstream, SseEmitter emitter, StreamCancellationToken token) {
-        try {
+    private void relay(UpstreamStream upstream, SseEmitter emitter, StreamCancellationToken token, Permit permit) {
+        // Frees the slot on every exit (done, client gone, idle timeout, upstream error),
+        // and only after relayLines has closed the llama.cpp connection.
+        try (permit) {
             llamaCppClient.relayLines(upstream, token, line -> forward(line, emitter, token));
             if (!token.isCancelled()) {
                 emitter.complete();
@@ -94,4 +107,5 @@ public class ChatCompletionController {
         } catch (IOException | IllegalStateException clientGone) {
             emitter.completeWithError(ex);
         }
-    }}
+    }
+}
