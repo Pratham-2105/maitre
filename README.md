@@ -40,14 +40,12 @@ v0.2 orders the queue by predicted response length so short requests stop paying
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    C[Client] -->|Bearer mt_...| A[API key auth]
-    A --> R[Rate limit<br/>Redis token bucket]
-    R --> S[Admission control<br/>at most N in flight, queue]
-    S --> L[llama-server<br/>N slots]
-    S -.->|request log| P[(Postgres)]
-    R -.-> RD[(Redis)]
+```text
+client ──Bearer mt_...──▶ API key auth ──▶ rate limit ──────────▶ admission control ──────▶ llama-server
+                                           (Redis token bucket)    (≤ N in flight,           (N slots)
+                                                                    rest queue here)
+                                                                          │
+                                                                          └──▶ request log (Postgres)
 ```
 
 Spring Boot 4 on Java 25 (Spring MVC with virtual threads), PostgreSQL 18, Redis 8, Flyway, Micrometer/Prometheus.
