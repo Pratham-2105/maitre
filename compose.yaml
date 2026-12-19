@@ -1,0 +1,75 @@
+# Full Maitre stack:   docker compose up --build -d
+# By default llama.cpp runs on this machine (as in the dev runbook); the gateway container reaches it
+# through host.docker.internal. With an NVIDIA GPU set up for Docker, run llama.cpp in Compose instead:
+#   put the .gguf in ./models, set MAITRE_STACK_LLAMA_URL=http://llama:8081 and MAITRE_MODEL_FILE in .env,
+#   then:   docker compose --profile gpu up --build -d
+name: maitre-stack   # separate from the dev stack (compose.dev.yaml), so the two never touch each other
+
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-maitre}
+      POSTGRES_USER: ${POSTGRES_USER:-maitre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-maitre} -d ${POSTGRES_DB:-maitre}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.12.0
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  gateway:
+    build: ./gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_ADDRESS: 0.0.0.0              # listen on the container's network; the host port below stays local
+      POSTGRES_HOST: postgres
+      POSTGRES_HOST_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-maitre}
+      POSTGRES_USER: ${POSTGRES_USER:-maitre}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_HOST_PORT: "6379"
+      MAITRE_ADMIN_TOKEN: ${MAITRE_ADMIN_TOKEN:?set MAITRE_ADMIN_TOKEN in .env}
+      MAITRE_LLAMA_CPP_BASE_URL: ${MAITRE_STACK_LLAMA_URL:-http://host.docker.internal:8081}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # built into Docker Desktop; needed on Linux
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  llama:
+    profiles: ["gpu"]   # only started with --profile gpu
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda12-b12380
+    command: ["-m", "/models/${MAITRE_MODEL_FILE:-model.gguf}", "-ngl", "all", "-np", "4", "-c", "16384",
+              "--metrics", "--reasoning", "off", "--reasoning-format", "deepseek",
+              "--host", "0.0.0.0", "--port", "8081"]
+    volumes:
+      - ./models:/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
