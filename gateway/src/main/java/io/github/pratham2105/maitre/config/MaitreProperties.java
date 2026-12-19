@@ -20,13 +20,11 @@ public record MaitreProperties(@NotNull @Valid LlamaCppProperties llamaCpp) {
             @NotBlank String baseUrl,
             @Min(1) int slots,
             @NotNull Duration connectTimeout,      // TCP connect to llama-server
-            @NotNull Duration firstTokenTimeout,   // streaming: until llama-server starts answering
             @NotNull Duration streamIdleTimeout,   // streaming: max silence between two lines
-            @NotNull Duration completionTimeout    // non-streaming: the whole answer
+            @NotNull Duration completionTimeout    // the whole answer, streaming or not
     ) {
         public LlamaCppProperties {
             requirePositive(connectTimeout, "connect-timeout");
-            requirePositive(firstTokenTimeout, "first-token-timeout");
             requirePositive(streamIdleTimeout, "stream-idle-timeout");
             requirePositive(completionTimeout, "completion-timeout");
         }

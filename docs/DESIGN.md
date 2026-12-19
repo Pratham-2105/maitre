@@ -64,7 +64,7 @@ header) decides the mode, as in the OpenAI API.
 
 - **llama.cpp rejected the request (4xx):** `400` JSON error.
 - **Can't connect, connection broke, upstream 5xx:** `502` JSON error before the first byte; `event: error` (502) after it.
-- **Too slow** (connect 5 s, first token 30 s, idle 15 s, total 180 s): `504` JSON error before the first byte; `event: error` (504) after it.
+- **Too slow** (connect 5 s, idle 15 s, total 180 s): `504` JSON error before the first byte; `event: error` (504) after it.
 - **Client disconnects mid-stream:** the gateway closes the raw upstream body, so llama.cpp frees the slot immediately; logged as `cancelled`, status `499`.
 
 Once the `200` and the first token have gone out, the status can't change, so later failures

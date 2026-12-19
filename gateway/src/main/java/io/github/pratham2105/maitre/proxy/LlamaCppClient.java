@@ -41,33 +41,31 @@ public class LlamaCppClient {
         void onLine(String line) throws IOException;
     }
 
-    private final RestClient completionClient;
-    private final RestClient streamingClient;
+    private final RestClient client;
     private final Duration streamIdleTimeout;
 
     public LlamaCppClient(RestClient.Builder builder, MaitreProperties properties) {
         MaitreProperties.LlamaCppProperties cfg = properties.llamaCpp();
 
-        // One JDK HttpClient = one connection pool, shared by both clients below.
+        // One JDK HttpClient = one connection pool.
         // HTTP/1.1 explicitly: llama-server doesn't speak HTTP/2, so skip the upgrade attempt.
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(cfg.connectTimeout())
                 .build();
 
-        // Same pool, different patience: a whole non-streamed answer can take minutes,
-        // but a stream should START answering within seconds.
-        this.completionClient = buildClient(builder, httpClient, cfg.baseUrl(), cfg.completionTimeout());
-        this.streamingClient = buildClient(builder, httpClient, cfg.baseUrl(), cfg.firstTokenTimeout());
+        // The request timeout is a deadline for the WHOLE exchange, response body included, so
+        // streams get the full-answer budget too. A stream that stalls part-way is caught much
+        // sooner by the idle watchdog (stream-idle-timeout).
+        this.client = buildClient(builder, httpClient, cfg.baseUrl(), cfg.completionTimeout());
         this.streamIdleTimeout = cfg.streamIdleTimeout();
     }
 
     private static RestClient buildClient(RestClient.Builder builder, HttpClient httpClient,
                                           String baseUrl, Duration readTimeout) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
-        factory.setReadTimeout(readTimeout); // time allowed until llama-server's response starts
-        // clone(): the injected builder is stateful; configuring it twice would let the
-        // second client overwrite the first one's settings.
+        factory.setReadTimeout(readTimeout); // deadline for the whole exchange, body included
+        // clone(): the injected builder is shared and stateful; don't change it for other users.
         return builder.clone().baseUrl(baseUrl).requestFactory(factory).build();
     }
 
@@ -75,7 +73,7 @@ public class LlamaCppClient {
 
     public ChatCompletionResponse complete(ChatCompletionRequest request) {
         try {
-            return completionClient.post()
+            return client.post()
                     .uri(CHAT_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
@@ -98,7 +96,7 @@ public class LlamaCppClient {
      */
     public UpstreamStream openStream(ChatCompletionRequest request) {
         try {
-            return streamingClient.post()
+            return client.post()
                     .uri(CHAT_PATH)
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.TEXT_EVENT_STREAM)

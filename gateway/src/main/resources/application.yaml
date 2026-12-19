@@ -6,7 +6,7 @@
 
 server:
   port: 8080
-  address: ${SERVER_ADDRESS:127.0.0.1}   # dev: reachable from this laptop only; Compose sets 0.0.0.0 in M8
+  address: ${SERVER_ADDRESS:127.0.0.1}   # dev: reachable from this laptop only; Compose sets 0.0.0.0
 
 spring:
   threads:
@@ -38,16 +38,15 @@ management:
         include: health, prometheus
   endpoint:
     health:
-      show-details: always              # dev only: shows db + redis status. Tighten in M8.
+      show-details: always              # shows db + redis status; the port is bound to 127.0.0.1
 
 maitre:
   llama-cpp:
     base-url: ${MAITRE_LLAMA_CPP_BASE_URL:http://127.0.0.1:8081}
     slots: ${MAITRE_LLAMA_CPP_SLOTS:4}  # must match llama-server's -np
     connect-timeout: 5s                 # TCP connect; localhost normally takes milliseconds
-    first-token-timeout: 30s            # streaming: wait for llama-server to start answering
     stream-idle-timeout: 15s            # streaming: max silence between lines once tokens flow
-    completion-timeout: 180s            # non-streaming: whole answer (~4000 tokens / 28 tok/s ≈ 143 s)
+    completion-timeout: 180s            # whole answer, streaming or not (~4000 tokens / 28 tok/s ≈ 143 s)
 
   rate-limit:
     enabled: true
