@@ -9,7 +9,7 @@ API keys, per-key rate limits, admission control and per-request latency metrics
 Built for single-node and small self-hosted deployments: one GPU box, mixed short and long
 requests, and a fixed number of llama.cpp slots.
 
-> Status: v0.1 in progress. Milestones M1–M8 are done; the reproducible benchmark (M9) comes next.
+> Status: **v0.1 released** (FIFO baseline, benchmarked). v0.2, learned shortest-job-first, is in progress.
 > Design: [docs/DESIGN.md](docs/DESIGN.md)
 
 ## Why
@@ -27,6 +27,20 @@ One illustrative run from the request log (10 concurrent streams, 4 slots, about
 
 The last two requests needed about 130 ms of GPU time to start answering and waited 15 s for it.
 v0.2 orders the queue by predicted response length so short requests stop paying that wait.
+
+## Benchmark (v0.1, FIFO)
+
+RTX 4050 laptop GPU, Qwen3.5-4B Q4_K_M, 4 slots, open-loop load at about 85% of capacity
+([full results and method](bench/v0.1-baseline.md)):
+
+- **Mix A** (80% short / 15% medium / 5% long): short requests' time to first token is 0.8 s at the median but **20.4 s at p99**
+- **Mix B** (50% / 30% / 20%): short requests' p99 time to first token is **32.7 s**, for about 1.3 s of actual work; every class has nearly the same p99 wait
+- **Bursty** (20 requests every 60 s): short requests' p99 time to first token is **15.6 s**
+
+Under FIFO a short request's wait depends on what arrived just before it, not on its own size.
+v0.2 targets that tail.
+
+## Features
 
 ## Features
 
@@ -136,7 +150,7 @@ so they run on any machine with Docker, including CI without a GPU.
 
 ## Roadmap
 
-- **v0.1**: everything above, plus a reproducible Locust benchmark (short- and long-request p99, throughput, several workload mixes)
+- **v0.1** (done): everything above, plus a reproducible open-loop benchmark ([results](bench/v0.1-baseline.md))
 - **v0.2**: response-length ranker trained on real prompts; shortest-job-first with aging behind `scheduler: fifo | sjf`; FIFO vs SJF on the same workloads
 
 ## Licence
