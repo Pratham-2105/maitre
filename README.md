@@ -42,8 +42,6 @@ v0.2 targets that tail.
 
 ## Features
 
-## Features
-
 - **OpenAI-compatible** `POST /v1/chat/completions`, streaming (SSE) and non-streaming
 - **API keys**: stored only as SHA-256 hashes, revocable, managed through admin endpoints
 - **Per-key rate limiting**: token bucket in Redis (atomic Lua script); `429` with `Retry-After`; keeps serving if Redis is down
